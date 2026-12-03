@@ -73,12 +73,23 @@ export function advisorReply(
     }
   }
 
-  const scored = rooms
+  // Strict budget filter: never suggest rooms above the user's budget.
+  const inBudget = budget !== null ? rooms.filter((r) => r.rent <= budget) : rooms
+
+  if (budget !== null && inBudget.length === 0) {
+    const lowest = Math.min(...rooms.map((r) => r.rent))
+    return {
+      role: 'advisor',
+      text: `Sorry, no rooms are currently available under ${formatINR(budget)}. Our lowest available room starts at ${formatINR(lowest)}.`,
+    }
+  }
+
+  const scored = inBudget
     .map((room) => {
       let score = 0
       if (budget !== null) {
-        if (room.rent <= budget) score += 3
-        else if (room.rent <= budget * 1.1) score += 1
+        const headroom = (budget - room.rent) / budget
+        score += 2 + headroom // prefer rooms comfortably under budget
       }
       if (area !== null && room.area === area) score += 3
       for (const need of needs) {

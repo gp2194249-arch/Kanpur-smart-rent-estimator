@@ -55,6 +55,21 @@ export const SAMPLE: RoomListing[] = [
     amenities: ['Food'], contact: '95432 10987', createdAt: 0,
     ownerName: 'Mr. Yadav', zeroBrokerage: true, baseFoodRating: 4, safetyScore: 8,
   },
+  {
+    id: 'sample-7', area: 'Kakadeo', roomType: '1RK', rent: 4500,
+    amenities: ['Furnished'], contact: '94321 09876', createdAt: 0,
+    ownerName: 'Mr. Dixit', zeroBrokerage: true, baseFoodRating: 0, safetyScore: 7,
+  },
+  {
+    id: 'sample-8', area: 'Kalyanpur', roomType: 'PG', rent: 5000,
+    amenities: ['Food'], contact: '93210 98765', createdAt: 0,
+    ownerName: 'Mrs. Mishra', zeroBrokerage: true, baseFoodRating: 3.8, safetyScore: 8,
+  },
+  {
+    id: 'sample-9', area: 'Kakadeo', roomType: 'PG', rent: 5500,
+    amenities: ['Food', 'WiFi'], contact: '92109 87654', createdAt: 0,
+    ownerName: 'Mr. Awasthi', zeroBrokerage: true, baseFoodRating: 4.2, safetyScore: 8.5,
+  },
 ]
 
 function normalize(room: RoomListing): RoomListing {
@@ -68,16 +83,22 @@ function normalize(room: RoomListing): RoomListing {
 }
 
 export function loadRooms(): RoomListing[] {
+  let stored: RoomListing[] | null = null
   try {
     const raw = localStorage.getItem(ROOMS_KEY)
     if (raw) {
       const rooms = JSON.parse(raw) as RoomListing[]
-      if (Array.isArray(rooms)) return rooms.map(normalize)
+      if (Array.isArray(rooms)) stored = rooms.map(normalize)
     }
   } catch {
     // corrupted storage — fall through to samples
   }
-  return SAMPLE
+  if (stored === null) return SAMPLE
+  // Add any sample rooms not yet saved (e.g. after we ship new samples),
+  // keeping the user's own ads and edits intact.
+  const known = new Set(stored.map((r) => r.id))
+  const missing = SAMPLE.filter((s) => !known.has(s.id))
+  return [...stored, ...missing]
 }
 
 export function saveRooms(rooms: RoomListing[]): void {
