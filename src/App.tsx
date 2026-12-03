@@ -10,8 +10,9 @@ import {
   type RoomType,
   type Amenity,
 } from './pricing'
-import { useRooms } from './listings'
+import { useRooms, useReviews, foodRating, phoneDigits, type RoomListing, type Review } from './listings'
 import RoomIllustration from './RoomIllustration'
+import AdvisorChat from './AdvisorChat'
 
 function SectionCard({ children }: { children: React.ReactNode }) {
   return <div className="card">{children}</div>
@@ -138,13 +139,149 @@ function RentCalculator() {
   )
 }
 
+function RoomCard({
+  room,
+  onRemove,
+  getReviews,
+  addReview,
+}: {
+  room: RoomListing
+  onRemove: (id: string) => void
+  getReviews: (roomId: string) => Review[]
+  addReview: (roomId: string, review: Review) => void
+}) {
+  const [showReviewForm, setShowReviewForm] = useState(false)
+  const [showContact, setShowContact] = useState(false)
+  const [rating, setRating] = useState(5)
+  const [reviewText, setReviewText] = useState('')
+
+  const roomReviews = getReviews(room.id)
+  const food = foodRating(room, roomReviews)
+  const foodDisplay = room.amenities.includes('Food') ? `${food}/5` : 'N/A'
+
+  const submitReview = (e: React.FormEvent) => {
+    e.preventDefault()
+    addReview(room.id, { rating, text: reviewText.trim(), at: Date.now() })
+    setReviewText('')
+    setRating(5)
+    setShowReviewForm(false)
+  }
+
+  const digits = phoneDigits(room.contact)
+
+  return (
+    <div className="card room-card">
+      <div className="room-thumb-wrap">
+        <RoomIllustration roomType={room.roomType} />
+        <span className="room-type-pill">{room.roomType}</span>
+        {room.zeroBrokerage && <span className="brokerage-badge">Zero Brokerage</span>}
+      </div>
+      <div className="room-body">
+        <div className="room-top">
+          <span className="room-type">{room.roomType}</span>
+          <span className="room-area">{room.area}</span>
+        </div>
+        <span className="room-rent">{formatINR(room.rent)}/mo</span>
+        <div className="room-amenities">
+          {room.amenities.length === 0 ? (
+            <span className="muted">Basic</span>
+          ) : (
+            room.amenities.map((a) => (
+              <span key={a} className="tag">{a}</span>
+            ))
+          )}
+        </div>
+        <div className="score-row">
+          <span className="score" title="Food quality rating">
+            Food: {foodDisplay}
+          </span>
+          <span className="score" title="Student safety score">
+            Safety: {room.safetyScore}/10
+          </span>
+        </div>
+        {roomReviews.length > 0 && (
+          <div className="review-preview">
+            "{roomReviews[0].text || 'No comment'}" — student
+          </div>
+        )}
+        <div className="room-actions">
+          <button className="btn-action" onClick={() => setShowReviewForm((s) => !s)}>
+            Rate &amp; Review
+          </button>
+          <button className="btn-action btn-whatsapp" onClick={() => setShowContact((s) => !s)}>
+            Contact Owner
+          </button>
+        </div>
+
+        {showContact && (
+          <div className="contact-box">
+            <strong>{room.ownerName}</strong>
+            <span>{room.contact}</span>
+            <div className="contact-links">
+              {digits && (
+                <a
+                  className="btn-wa"
+                  href={`https://wa.me/${digits}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  WhatsApp
+                </a>
+              )}
+              {digits && (
+                <a className="btn-call" href={`tel:${digits}`}>
+                  Call
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {showReviewForm && (
+          <form className="review-form" onSubmit={submitReview}>
+            <div className="star-row">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  className={n <= rating ? 'star on' : 'star'}
+                  onClick={() => setRating(n)}
+                  aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                >
+                  ★
+                </button>
+              ))}
+              <span className="star-val">{rating}/5</span>
+            </div>
+            <textarea
+              placeholder="Share your experience..."
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+              rows={2}
+            />
+            <button type="submit" className="btn-primary btn-small">Submit Review</button>
+          </form>
+        )}
+
+        {room.id.startsWith('user-') && (
+          <button className="btn-remove" onClick={() => onRemove(room.id)}>
+            Remove
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function RoomListings() {
   const { rooms, addRoom, removeRoom } = useRooms()
+  const { getReviews, addReview } = useReviews()
   const [showForm, setShowForm] = useState(false)
   const [area, setArea] = useState<Area>('Kakadeo')
   const [roomType, setRoomType] = useState<RoomType>('1BHK')
   const [rent, setRent] = useState('')
   const [contact, setContact] = useState('')
+  const [ownerName, setOwnerName] = useState('')
   const [amenities, setAmenities] = useState<Amenity[]>([])
   const [filterArea, setFilterArea] = useState<'All' | Area>('All')
 
@@ -156,9 +293,20 @@ function RoomListings() {
     e.preventDefault()
     const rentNum = Number(rent)
     if (!rentNum || rentNum <= 0) return
-    addRoom({ area, roomType, rent: rentNum, contact, amenities })
+    addRoom({
+      area,
+      roomType,
+      rent: rentNum,
+      contact,
+      amenities,
+      ownerName: ownerName.trim() || 'Owner',
+      zeroBrokerage: true,
+      baseFoodRating: 0,
+      safetyScore: 8,
+    })
     setRent('')
     setContact('')
+    setOwnerName('')
     setAmenities([])
     setShowForm(false)
   }
@@ -206,6 +354,15 @@ function RoomListings() {
               />
             </label>
             <label>
+              Owner Name
+              <input
+                type="text"
+                placeholder="Mr. Sharma"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+              />
+            </label>
+            <label>
               Contact Number
               <input
                 type="tel"
@@ -248,34 +405,13 @@ function RoomListings() {
       ) : (
         <div className="room-grid">
           {visible.map((room) => (
-            <div key={room.id} className="card room-card">
-              <div className="room-thumb-wrap">
-                <RoomIllustration roomType={room.roomType} />
-                <span className="room-type-pill">{room.roomType}</span>
-              </div>
-              <div className="room-body">
-                <div className="room-top">
-                  <span className="room-type">{room.roomType}</span>
-                  <span className="room-area">{room.area}</span>
-                </div>
-                <span className="room-rent">{formatINR(room.rent)}/mo</span>
-                <div className="room-amenities">
-                  {room.amenities.length === 0 ? (
-                    <span className="muted">Basic</span>
-                  ) : (
-                    room.amenities.map((a) => (
-                      <span key={a} className="tag">{a}</span>
-                    ))
-                  )}
-                </div>
-                {room.contact && <span className="room-contact">Call: {room.contact}</span>}
-                {room.id.startsWith('user-') && (
-                  <button className="btn-remove" onClick={() => removeRoom(room.id)}>
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
+            <RoomCard
+              key={room.id}
+              room={room}
+              onRemove={removeRoom}
+              getReviews={getReviews}
+              addReview={addReview}
+            />
           ))}
         </div>
       )}
@@ -297,6 +433,7 @@ export default function App() {
       <footer className="footer">
         Built for GDG PromptWars x Kanpur
       </footer>
+      <AdvisorChat />
     </div>
   )
 }
